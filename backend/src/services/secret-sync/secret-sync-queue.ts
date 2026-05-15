@@ -68,6 +68,7 @@ import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
+import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
 import { TMicrosoftTeamsServiceFactory } from "../microsoft-teams/microsoft-teams-service";
 import { TProjectMicrosoftTeamsConfigDALFactory } from "../microsoft-teams/project-microsoft-teams-config-dal";
 import { TNotificationServiceFactory } from "../notification/notification-service";
@@ -86,6 +87,7 @@ type TSecretSyncQueueFactoryDep = {
   cronJob: TCronJobFactory;
   kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
+  gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem">;
   folderDAL: TSecretFolderDALFactory;
   secretV2BridgeDAL: Pick<
@@ -149,6 +151,7 @@ export const secretSyncQueueFactory = ({
   cronJob,
   kmsService,
   appConnectionDAL,
+  gitHubAppDAL,
   keyStore,
   folderDAL,
   secretV2BridgeDAL,
@@ -438,6 +441,7 @@ export const secretSyncQueueFactory = ({
 
     const importedSecrets = await SecretSyncFns.getSecrets(secretSync, {
       appConnectionDAL,
+      gitHubAppDAL,
       kmsService,
       gatewayService,
       gatewayV2Service,
@@ -585,6 +589,7 @@ export const secretSyncQueueFactory = ({
 
       const result = await SecretSyncFns.syncSecrets(secretSyncWithCredentials, secretMap, {
         appConnectionDAL,
+        gitHubAppDAL,
         kmsService,
         gatewayService,
         gatewayV2Service,
@@ -836,6 +841,7 @@ export const secretSyncQueueFactory = ({
         secretMap,
         {
           appConnectionDAL,
+          gitHubAppDAL,
           kmsService,
           gatewayService,
           gatewayV2Service,
