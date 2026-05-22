@@ -10,9 +10,6 @@ const ORG_ID = "org-1";
 const PROVIDER = "datadog";
 
 const FAILURE_MESSAGE = "upstream failure";
-const failingProviderStreamLog = vi.fn(async () => {
-  throw new Error(FAILURE_MESSAGE);
-});
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://app.infisical.com" })
@@ -20,19 +17,6 @@ vi.mock("@app/lib/config/env", () => ({
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-}));
-
-// Override the factory map so every provider lookup returns a streamLog that rejects.
-vi.mock("./audit-log-stream-factory", () => ({
-  LOG_STREAM_FACTORY_MAP: new Proxy(
-    {},
-    {
-      get: () => () => ({
-        streamLog: failingProviderStreamLog,
-        validateCredentials: async ({ credentials }: { credentials: unknown }) => credentials
-      })
-    }
-  )
 }));
 
 vi.mock("@app/ee/services/audit-log-stream/audit-log-stream-fns", () => ({
@@ -76,14 +60,7 @@ const createService = () => {
   };
 
   const auditLogStreamDAL = {
-    find: vi.fn(async () => [
-      {
-        id: STREAM_ID,
-        provider: PROVIDER,
-        encryptedCredentials: Buffer.from("x"),
-        orgId: ORG_ID
-      }
-    ])
+    find: vi.fn(async () => [])
   };
 
   const notificationService = {
@@ -117,13 +94,13 @@ const createService = () => {
 const driveFailures = async (service: ReturnType<typeof createService>["service"], times: number) => {
   for (let i = 0; i < times; i += 1) {
     // eslint-disable-next-line no-await-in-loop
-    await service.streamLog(ORG_ID, { id: `log-${i}` } as never);
+    await service.recordStreamFailure(ORG_ID, STREAM_ID, PROVIDER, FAILURE_MESSAGE);
   }
 };
 
 describe("auditLogStreamServiceFactory failure tracking", () => {
   beforeEach(() => {
-    failingProviderStreamLog.mockClear();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {

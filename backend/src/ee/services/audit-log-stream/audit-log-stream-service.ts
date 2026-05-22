@@ -1,7 +1,6 @@
 import { ForbiddenError } from "@casl/ability";
-import { isAxiosError } from "axios";
 
-import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus, TAuditLogs } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import {
   decryptLogStream,
   decryptLogStreamCredentials,
@@ -390,40 +389,10 @@ export const auditLogStreamServiceFactory = ({
     }
   };
 
-  const streamLog = async (orgId: string, auditLog: TAuditLogs) => {
-    const logStreams = await auditLogStreamDAL.find({ orgId });
-    await Promise.allSettled(
-      logStreams.map(async (logStream) => {
-        const { id, provider, encryptedCredentials } = logStream;
-        const credentials = await decryptLogStreamCredentials({
-          encryptedCredentials,
-          orgId,
-          kmsService
-        });
-
-        const factory = LOG_STREAM_FACTORY_MAP[provider as LogProvider]();
-
-        try {
-          await factory.streamLog({ credentials, auditLog });
-        } catch (error) {
-          let errorMessage: string;
-          if (isAxiosError(error)) {
-            errorMessage = `${error?.message ?? "Request failed"} — ${JSON.stringify(error?.response?.data) ?? ""}`;
-            logger.error(
-              `audit-log-queue: Failed to stream audit log due to request error [auditLogId=${auditLog.id}] [event=${auditLog.eventType}] [provider=${provider}] [orgId=${orgId}] [projectId=${auditLog.projectId}] [message=${error?.message}] [response=${JSON.stringify(error?.response?.data)}]`
-            );
-          } else {
-            errorMessage = (error as Error)?.message ?? "Unknown error";
-            logger.error(
-              error,
-              `audit-log-queue: Failed to stream audit log [auditLogId=${auditLog.id}] [event=${auditLog.eventType}] [provider=${provider}] [orgId=${orgId}] [projectId=${auditLog.projectId}]: ${(error as Error)?.message}`
-            );
-          }
-
-          await evaluateErrorSlidingWindow(orgId, id, provider, errorMessage);
-        }
-      })
-    );
+  // Public hook for the outbox worker: increment the sliding-window failure counter
+  // for a stream and fire the admin alert if the threshold is crossed.
+  const recordStreamFailure = async (orgId: string, streamId: string, provider: string, errorMessage: string) => {
+    await evaluateErrorSlidingWindow(orgId, streamId, provider, errorMessage);
   };
 
   return {
@@ -433,6 +402,6 @@ export const auditLogStreamServiceFactory = ({
     getById,
     list,
     listProviderOptions,
-    streamLog
+    recordStreamFailure
   };
 };
